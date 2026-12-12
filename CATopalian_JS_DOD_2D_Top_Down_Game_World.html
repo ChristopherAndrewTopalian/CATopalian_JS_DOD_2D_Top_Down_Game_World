@@ -1,0 +1,2554 @@
+<!-- Dedicated to God the Father -->
+<!-- All Rights Reserved Christopher Andrew Topalian Copyright 2000-2026 -->
+<!-- https://github.com/ChristopherTopalian -->
+<!-- https://github.com/ChristopherAndrewTopalian -->
+<!-- CATopalian_JS_DOD_2D_Top_Down_Game_World.html -->
+
+<!-- VSCODE Shortcuts -->
+<!-- Control + K, then Control + 0 to collapse every section -->
+
+<!-- Control + K, then Control + J to expand every section -->
+
+<!-- Features a 3 Layer Architecture -->
+
+<!DOCTYPE html>
+<html lang = 'en'>
+<head>
+<title> CATopalian JS DOD 2D Top Down Game World </title>
+
+<meta charset = 'UTF-8'>
+<meta name = 'viewport' content = 'width=device-width, initial-scale=1.0'>
+
+<link rel="icon" href="src/textures/icons/001.png" type="image/png">
+
+<style>
+
+body
+{
+    background-color: rgb(30, 30, 30);
+    color: rgb(255, 255, 255);
+    overflow: hidden;
+    margin: 0;
+}
+
+button
+{
+    background-color: black;
+    border: 1px solid rgb(100, 100, 100);
+    border-radius: 8px;
+    color: rgb(100, 100, 100);
+    margin: 2px;
+    padding: 2px 5px;
+    cursor: pointer;
+    font-family: Arial;
+    font-size: 13px;
+}
+
+button:hover
+{
+    border-color: aqua;
+}
+
+button:active
+{
+    color: rgb(255, 0, 255);
+}
+
+</style>
+
+<script>
+
+// ===
+// SHORTCUTS
+// ===
+
+function ge(whichId)
+{
+    let result = document.getElementById(whichId);
+    return result;
+}
+
+function ce(whichType)
+{
+    let result = document.createElement(whichType);
+    return result;
+}
+
+function ba(whichElement)
+{
+    let result = document.body.append(whichElement);
+    return result;
+}
+
+function fibn(whichArray, whichName)
+{
+    for (let i = 0; i < whichArray.length; i++)
+    {
+        if (whichArray[i].name === whichName)
+        {
+            return i;
+        }
+    }
+    return -1;
+}
+
+function findIndexById(whichArray, whichId)
+{
+    for (let i = 0; i < whichArray.length; i++)
+    {
+        if (whichArray[i].id === whichId)
+        {
+            return i;
+        }
+    }
+    return -1;
+}
+
+function fi(whichName)
+{
+    return fibn(world, whichName);
+}
+
+// ===
+// LAYER 1: DATA (Single Source of Truth - Zero Math, Zero DOM, Zero Audio)
+// ===
+
+let world = [];
+
+let soundQueue = [];
+
+let activePlayerName = 'Teri';
+
+let groundY = 1200;
+
+let worldWidth = 7000;
+let worldHeight = 4000;
+
+let viewport = {
+    width: 1280,
+    height: 720
+};
+
+let camera = {
+    x: 0,
+    y: 0,
+    targetX: 0,
+    targetY: 0,
+    zoom: 1.0,
+    targetZoom: 2.2,
+    zoomIndex: 4,
+    mode: 'follow' // 'follow' or 'stationary'
+};
+
+let zoomPresets = [
+    { label: '6.00x', value: 6.0 },
+    { label: '5.00x', value: 5.0 },
+    { label: '4.00x', value: 4.0 },
+    { label: '3.00x', value: 3.0 },
+    { label: '2.50x', value: 2.5 },
+    { label: '2.00x', value: 2.0 },
+    { label: '1.50x', value: 1.5 },
+    { label: '1.00x', value: 1.0 },
+    { label: '0.65x', value: 0.65 },
+    { label: '0.40x', value: 0.40 }
+];
+
+let engineState = {
+    isDragging: false,
+    stepTick: 0,
+    currentMusicId: 'dark_woods'
+};
+
+let keys = {
+    w: false,
+    a: false,
+    s: false,
+    d: false,
+    space: false
+};
+
+// Texture Path Tables
+let joan_textures = [
+    'src/textures/people/joan/joan_001.webp',
+    'src/textures/people/joan/joan_002.webp',
+    'src/textures/people/joan/joan_003.webp'
+];
+
+let teri_textures = [
+    'src/textures/people/teri/teri_001.png',
+    'src/textures/people/teri/teri_002.png',
+    'src/textures/people/teri/teri_003.png',
+    'src/textures/people/teri/teri_004.png'
+];
+
+let brie_textures = [
+    'src/textures/people/brie/brie_001.png',
+    'src/textures/people/brie/brie_002.png',
+    'src/textures/people/brie/brie_003.png',
+    'src/textures/people/brie/brie_004.png',
+    'src/textures/people/brie/brie_005.png'
+];
+
+// Loaded externally via loadLevel('levels/level_001.js')
+var levelData = null;
+
+let isGameLoopRunning = false;
+
+// Music Track Table
+let musicTracks = [
+    {
+        id: 'village',
+        zone: 'town',
+        src: 'src/songs/Where_The_Map_Ends.mp3',
+        volume: 0.1,
+        audio: null
+    },
+    {
+        id: 'quest_epic',
+        zone: 'overworld',
+        src: 'src/songs/Toward_the_Final_Crest.mp3',
+        volume: 0.1,
+        audio: null
+    },
+    {
+        id: 'dark_woods',
+        zone: 'forest',
+        src: 'src/songs/Where_the_Giants_Sleep.mp3',
+        volume: 0.04,
+        audio: null
+    }
+];
+
+// ===
+// LAYER 2: SIMULATION (Pure Data & Math - ZERO DOM, ZERO CSS, ZERO AUDIO)
+// ===
+
+// Pure Data Builders (Only push plain objects into world[])
+
+function addWorldData(dataObject)
+{
+    world.push(dataObject);
+    return dataObject;
+}
+
+function spawnEntityData(name, x, y, width, height, bgcolor, texture)
+{
+    let data = {
+        type: 'entity',
+        ySort: true,
+        name: name,
+        id: name,
+        width: width,
+        height: height,
+        hitboxPadX: Math.round(width * 0.18),
+        hitboxPadTop: Math.round(height * 0.72),
+        hitboxPadBottom: 0,
+        zIndex: 4,
+        bgcolor: bgcolor,
+        texture: texture,
+        x: x,
+        y: y,
+        vx: 0,
+        vy: 0,
+        friction: 0.82,
+        shields: 100,
+        energy: 100,
+        contacts: 0,
+        isBullet: false,
+        isStatic: false,
+        hasCollision: true,
+        isBeingDragged: false,
+        life: 0,
+        motionState: 'idle',
+        emotion: 'neutral',
+        emotionTimer: 0,
+        activeAnimKey: '',
+        facing: 'right',
+        animMode: 'stateMachine', // 'stateMachine' or 'slideshow'
+        slideshowFrames: []
+    };
+    return addWorldData(data);
+}
+
+function spawnObstacleData(name, x, y, width, height, bgcolor, texture)
+{
+    let data = {
+        type: 'obstacle',
+        ySort: true,
+        name: name,
+        id: name,
+        width: width,
+        height: height,
+        hitboxPadX: 0,
+        hitboxPadY: 0,
+        zIndex: 4,
+        bgcolor: bgcolor,
+        texture: texture,
+        x: x,
+        y: y,
+        vx: 0,
+        vy: 0,
+        contacts: 0,
+        isBullet: false,
+        isStatic: true,
+        hasCollision: true,
+        isBeingDragged: false,
+        life: 0,
+        gravity: 0,
+        hasGravity: false,
+        isGrounded: false
+    };
+    return addWorldData(data);
+}
+
+function spawnSceneryData(name, x, y, width, height, bgcolor, texture, zIndex)
+{
+    let finalZ = 2;
+    if (zIndex !== undefined)
+    {
+        finalZ = zIndex;
+    }
+
+    let data = {
+        type: 'scenery',
+        ySort: false,
+        name: name,
+        id: name,
+        width: width,
+        height: height,
+        hitboxPadX: 0,
+        hitboxPadY: 0,
+        zIndex: finalZ,
+        bgcolor: bgcolor,
+        texture: texture,
+        x: x,
+        y: y,
+        vx: 0,
+        vy: 0,
+        contacts: 0,
+        isBullet: false,
+        isStatic: true,
+        hasCollision: false,
+        isBeingDragged: false,
+        life: 0,
+        gravity: 0,
+        hasGravity: false,
+        isGrounded: false
+    };
+    return addWorldData(data);
+}
+
+function spawnVideoData(name, x, y, width, videoSrc, zIndex)
+{
+    let finalZ = 1;
+    if (zIndex !== undefined)
+    {
+        finalZ = zIndex;
+    }
+
+    let data = {
+        type: 'video',
+        ySort: false,
+        name: name,
+        id: name,
+        width: width,
+        hitboxPadX: 0,
+        hitboxPadY: 0,
+        zIndex: finalZ,
+        bgcolor: 'rgb(0, 0, 0)',
+        texture: '',
+        videoSrc: videoSrc,
+        x: x,
+        y: y,
+        vx: 0,
+        vy: 0,
+        contacts: 0,
+        isBullet: false,
+        isStatic: true,
+        hasCollision: false,
+        isBeingDragged: false,
+        life: 0,
+        gravity: 0,
+        hasGravity: false,
+        isGrounded: false
+    };
+    return addWorldData(data);
+}
+
+function buildLevelData(whichData)
+{
+    world = [];
+    soundQueue = [];
+
+    if (whichData.worldWidth !== undefined)
+    {
+        worldWidth = whichData.worldWidth;
+    }
+
+    else
+    {
+        worldWidth = 7000;
+    }
+
+    if (whichData.worldHeight !== undefined)
+    {
+        worldHeight = whichData.worldHeight;
+    }
+
+    else
+    {
+        worldHeight = 4000;
+    }
+
+    if (whichData.activePlayer !== undefined)
+    {
+        activePlayerName = whichData.activePlayer;
+    }
+    else
+    {
+        activePlayerName = 'Teri';
+    }
+
+    if (whichData.musicId !== undefined)
+    {
+        engineState.currentMusicId = whichData.musicId;
+    }
+
+    for (let i = 0; i < whichData.items.length; i++)
+    {
+        let item = whichData.items[i];
+
+        let spawnY = 0;
+
+        if (item.y !== undefined)
+        {
+            spawnY = item.y;
+        }
+        else if (item.offsetY !== undefined)
+        {
+            spawnY = groundY + item.offsetY;
+        }
+
+        if (item.type === 'obstacle')
+        {
+            spawnObstacleData(item.name, item.x, spawnY, item.width, item.height, item.bgcolor, item.texture);
+        }
+        else if (item.type === 'scenery')
+        {
+            let created = spawnSceneryData(item.name, item.x, spawnY, item.width, item.height, item.bgcolor, item.texture, item.zIndex);
+
+            if (item.hasCollision !== undefined)
+            {
+                created.hasCollision = item.hasCollision;
+            }
+            if (item.ySort !== undefined)
+            {
+                created.ySort = item.ySort;
+            }
+            if (item.hitboxPadX !== undefined)
+            {
+                created.hitboxPadX = item.hitboxPadX;
+            }
+            if (item.hitboxPadTop !== undefined)
+            {
+                created.hitboxPadTop = item.hitboxPadTop;
+            }
+            if (item.hitboxPadBottom !== undefined)
+            {
+                created.hitboxPadBottom = item.hitboxPadBottom;
+            }
+        }
+        else if (item.type === 'video')
+        {
+            spawnVideoData(item.name, item.x, spawnY, item.width, item.videoSrc, item.zIndex);
+        }
+        else if (item.type === 'entity')
+        {
+            let startTex;
+            if (item.frames && item.frames.length > 0)
+            {
+                startTex = item.frames[0];
+            }
+            else
+            {
+                startTex = item.texture;
+            }
+
+            let created = spawnEntityData(item.name, item.x, spawnY, item.width, item.height, item.bgcolor, startTex);
+
+            if (item.animSets)
+            {
+                created.animSets = item.animSets;
+            }
+
+            if (item.animMode !== undefined)
+            {
+                created.animMode = item.animMode;
+            }
+
+            if (item.frames)
+            {
+                created.slideshowFrames = item.frames.slice();
+
+                let delay = 200;
+                if (item.frameDelay !== undefined)
+                {
+                    delay = item.frameDelay;
+                }
+
+                let startPlaying = false;
+                if (created.animMode === 'slideshow')
+                {
+                    startPlaying = true;
+                }
+
+                created.anim = {
+                    frames: item.frames,
+                    frameIndex: 0,
+                    tick: 0,
+                    frameDelay: delay,
+                    isPlaying: startPlaying
+                };
+            }
+        }
+    }
+
+    // Snap camera math immediately onto the active player
+    let startPlayer = getActivePlayer();
+
+    if (startPlayer)
+    {
+        let startPos = computeCameraTargetForPlayer(startPlayer, camera.zoom);
+        camera.x = startPos.x;
+        camera.y = startPos.y;
+        camera.targetX = startPos.x;
+        camera.targetY = startPos.y;
+    }
+}
+
+// Pure Helpers & State Mutators
+
+function getActivePlayer()
+{
+    let playerIndex = fibn(world, activePlayerName);
+
+    if (playerIndex === -1)
+    {
+        return null;
+    }
+
+    return world[playerIndex];
+}
+
+function setEntityTexture(whichName, whichTexture, whichWidth, whichHeight)
+{
+    let index = fi(whichName);
+
+    if (index === -1)
+    {
+        return;
+    }
+
+    let entity = world[index];
+    entity.texture = whichTexture;
+
+    if (whichWidth && whichHeight)
+    {
+        let heightDifference = entity.height - whichHeight;
+        entity.y += heightDifference;
+        entity.width = whichWidth;
+        entity.height = whichHeight;
+    }
+}
+
+// Pure Gameplay & Physics Systems
+
+function playerInputSystem()
+{
+    let player = getActivePlayer();
+
+    if (!player || player.isBeingDragged === true)
+    {
+        return;
+    }
+
+    let accel = 0.3;
+    let moveX = 0;
+    let moveY = 0;
+
+    if (keys.a)
+    {
+        moveX -= 1;
+        player.facing = 'left';
+    }
+    if (keys.d)
+    {
+        moveX += 1;
+        player.facing = 'right';
+    }
+    if (keys.w)
+    {
+        moveY -= 1;
+    }
+    if (keys.s)
+    {
+        moveY += 1;
+    }
+
+    // Normalize diagonal movement so walking at 45 degrees stays the same speed
+    if (moveX !== 0 && moveY !== 0)
+    {
+        moveX *= 0.7071;
+        moveY *= 0.7071;
+    }
+
+    player.vx += moveX * accel;
+    player.vy += moveY * accel;
+
+    if (!player.lastShot)
+    {
+        player.lastShot = 0;
+    }
+
+    if (keys.space && Date.now() - player.lastShot > 150)
+    {
+        player.lastShot = Date.now();
+        let bulletId = 'bullet_' + Date.now();
+
+        let bulletData = {
+            name: bulletId,
+            id: bulletId,
+            width: 10,
+            height: 10,
+            bgcolor: 'white',
+            texture: '',
+            x: player.x + player.width,
+            y: player.y + 10,
+            vx: 8,
+            vy: 0,
+            shields: 1,
+            energy: 1,
+            emotion: 'neutral',
+            contacts: 0,
+            isBullet: true,
+            isStatic: false,
+            hasCollision: true,
+            isBeingDragged: false,
+            life: 120
+        };
+
+        addWorldData(bulletData);
+    }
+}
+
+function footstepLogicSystem()
+{
+    let player = getActivePlayer();
+
+    if (!player || player.isBeingDragged === true)
+    {
+        return;
+    }
+
+    let speed = Math.hypot(player.vx, player.vy);
+
+    if (speed > 0.6)
+    {
+        engineState.stepTick += 1;
+
+        if (engineState.stepTick >= 16)
+        {
+            engineState.stepTick = 0;
+            soundQueue.push('step');
+        }
+    }
+    else
+    {
+        engineState.stepTick = 12;
+    }
+}
+
+function droneFlightPatternSystem()
+{
+    for (let i = 0; i < world.length; i++)
+    {
+        let entity = world[i];
+
+        if (!entity.si || entity.isBeingDragged === true)
+        {
+            continue;
+        }
+
+        entity.si.tick++;
+
+        if (entity.si.type === 'square')
+        {
+            let phase = Math.floor(entity.si.tick / 60) % 4;
+
+            if (phase === 0)
+            {
+                entity.vx = 2;
+                entity.vy = 0;
+            }
+            else if (phase === 1)
+            {
+                entity.vx = 0;
+                entity.vy = 2;
+            }
+            else if (phase === 2)
+            {
+                entity.vx = -2;
+                entity.vy = 0;
+            }
+            else if (phase === 3)
+            {
+                entity.vx = 0;
+                entity.vy = -2;
+            }
+        }
+        else if (entity.si.type === 'circle')
+        {
+            let speed = 2;
+            let time = entity.si.tick * 0.05;
+            entity.vx = Math.cos(time) * speed;
+            entity.vy = Math.sin(time) * speed;
+        }
+        else if (entity.si.type === 'triangle')
+        {
+            let phase = Math.floor(entity.si.tick / 60) % 3;
+
+            if (phase === 0)
+            {
+                entity.vx = 2;
+                entity.vy = -2;
+            }
+            else if (phase === 1)
+            {
+                entity.vx = 2;
+                entity.vy = 2;
+            }
+            else if (phase === 2)
+            {
+                entity.vx = -4;
+                entity.vy = 0;
+            }
+        }
+    }
+}
+
+function frictionSystem()
+{
+    for (let i = 0; i < world.length; i++)
+    {
+        let entity = world[i];
+
+        if (entity.isStatic === true || entity.isBullet === true || entity.isBeingDragged === true || entity.si)
+        {
+            continue;
+        }
+
+        let drag = 0.82;
+        if (entity.friction !== undefined)
+        {
+            drag = entity.friction;
+        }
+
+        entity.vx *= drag;
+        entity.vy *= drag;
+
+        if (Math.abs(entity.vx) < 0.05)
+        {
+            entity.vx = 0;
+        }
+        if (Math.abs(entity.vy) < 0.05)
+        {
+            entity.vy = 0;
+        }
+    }
+}
+
+function movementSystem()
+{
+    for (let i = 0; i < world.length; i++)
+    {
+        if (world[i].isStatic === true || world[i].isBeingDragged === true)
+        {
+            continue;
+        }
+
+        world[i].x += world[i].vx;
+        world[i].y += world[i].vy;
+    }
+}
+
+function collisionSystem()
+{
+    for (let i = 0; i < world.length; i++)
+    {
+        for (let j = i + 1; j < world.length; j++)
+        {
+            let e1 = world[i];
+            let e2 = world[j];
+
+            if (e1.hasCollision === false || e2.hasCollision === false)
+            {
+                continue;
+            }
+
+            if (e1.isStatic === true && e2.isStatic === true)
+            {
+                continue;
+            }
+
+            if (e1.isBeingDragged === true || e2.isBeingDragged === true)
+            {
+                continue;
+            }
+
+            let padX1 = e1.hitboxPadX || 0;
+            let padTop1 = e1.hitboxPadY || 0;
+            let padBottom1 = e1.hitboxPadY || 0;
+
+            if (e1.hitboxPadTop !== undefined)
+            {
+                padTop1 = e1.hitboxPadTop;
+            }
+            if (e1.hitboxPadBottom !== undefined)
+            {
+                padBottom1 = e1.hitboxPadBottom;
+            }
+
+            let padX2 = e2.hitboxPadX || 0;
+            let padTop2 = e2.hitboxPadY || 0;
+            let padBottom2 = e2.hitboxPadY || 0;
+
+            if (e2.hitboxPadTop !== undefined)
+            {
+                padTop2 = e2.hitboxPadTop;
+            }
+            if (e2.hitboxPadBottom !== undefined)
+            {
+                padBottom2 = e2.hitboxPadBottom;
+            }
+
+            let left1 = e1.x + padX1;
+            let right1 = e1.x + e1.width - padX1;
+            let top1 = e1.y + padTop1;
+            let bottom1 = e1.y + e1.height - padBottom1;
+
+            let left2 = e2.x + padX2;
+            let right2 = e2.x + e2.width - padX2;
+            let top2 = e2.y + padTop2;
+            let bottom2 = e2.y + e2.height - padBottom2;
+
+            let isColliding = (
+                left1 < right2 &&
+                right1 > left2 &&
+                top1 < bottom2 &&
+                bottom1 > top2
+            );
+
+            if (isColliding)
+            {
+                let hitWidth1 = right1 - left1;
+                let hitHeight1 = bottom1 - top1;
+                let hitWidth2 = right2 - left2;
+                let hitHeight2 = bottom2 - top2;
+
+                let center1X = left1 + (hitWidth1 / 2);
+                let center1Y = top1 + (hitHeight1 / 2);
+
+                let center2X = left2 + (hitWidth2 / 2);
+                let center2Y = top2 + (hitHeight2 / 2);
+
+                let diffX = center1X - center2X;
+                let diffY = center1Y - center2Y;
+
+                let overlapX = (hitWidth1 / 2 + hitWidth2 / 2) - Math.abs(diffX);
+                let overlapY = (hitHeight1 / 2 + hitHeight2 / 2) - Math.abs(diffY);
+
+                e1.contacts += 1;
+                e2.contacts += 1;
+
+                if (overlapX < overlapY)
+                {
+                    if (e1.isStatic === true)
+                    {
+                        if (diffX > 0)
+                        {
+                            e2.x -= overlapX;
+                            if (e2.vx > 0) e2.vx = 0;
+                        }
+                        else
+                        {
+                            e2.x += overlapX;
+                            if (e2.vx < 0) e2.vx = 0;
+                        }
+                    }
+                    else if (e2.isStatic === true)
+                    {
+                        if (diffX > 0)
+                        {
+                            e1.x += overlapX;
+                            if (e1.vx < 0) e1.vx = 0;
+                        }
+                        else
+                        {
+                            e1.x -= overlapX;
+                            if (e1.vx > 0) e1.vx = 0;
+                        }
+                    }
+                    else
+                    {
+                        if (diffX > 0)
+                        {
+                            e1.x += overlapX / 2;
+                            e2.x -= overlapX / 2;
+                        }
+                        else
+                        {
+                            e1.x -= overlapX / 2;
+                            e2.x += overlapX / 2;
+                        }
+
+                        let movingTowardX = (diffX > 0 && e1.vx < e2.vx) || (diffX < 0 && e1.vx > e2.vx);
+
+                        if (movingTowardX)
+                        {
+                            let tempVx = e1.vx;
+                            e1.vx = e2.vx;
+                            e2.vx = tempVx;
+                        }
+                    }
+                }
+                else
+                {
+                    if (e1.isStatic === true)
+                    {
+                        if (diffY > 0)
+                        {
+                            e2.y -= overlapY;
+                            if (e2.vy > 0)
+                            {
+                                e2.vy = 0;
+                                e2.isGrounded = true;
+                            }
+                        }
+                        else
+                        {
+                            e2.y += overlapY;
+                            if (e2.vy < 0) e2.vy = 0;
+                        }
+                    }
+                    else if (e2.isStatic === true)
+                    {
+                        if (diffY > 0)
+                        {
+                            e1.y += overlapY;
+                            if (e1.vy < 0) e1.vy = 0;
+                        }
+                        else
+                        {
+                            e1.y -= overlapY;
+                            if (e1.vy > 0)
+                            {
+                                e1.vy = 0;
+                                e1.isGrounded = true;
+                            }
+                        }
+                    }
+                    else
+                    {
+                        if (diffY > 0)
+                        {
+                            e1.y += overlapY / 2;
+                            e2.y -= overlapY / 2;
+                        }
+                        else
+                        {
+                            e1.y -= overlapY / 2;
+                            e2.y += overlapY / 2;
+                        }
+
+                        let movingTowardY = (diffY > 0 && e1.vy < e2.vy) || (diffY < 0 && e1.vy > e2.vy);
+
+                        if (movingTowardY)
+                        {
+                            let tempVy = e1.vy;
+                            e1.vy = e2.vy;
+                            e2.vy = tempVy;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+function boundarySystem()
+{
+    for (let i = 0; i < world.length; i++)
+    {
+        let element = world[i];
+
+        if (element.isStatic === true)
+        {
+            continue;
+        }
+
+        if (element.x < 0)
+        {
+            element.x = 0;
+            element.vx = 0;
+        }
+        else if (element.x + element.width > worldWidth)
+        {
+            element.x = worldWidth - element.width;
+            element.vx = 0;
+        }
+
+        if (element.y < 0)
+        {
+            element.y = 0;
+            element.vy = 0;
+        }
+        else if (element.height !== undefined && element.y + element.height > worldHeight)
+        {
+            element.y = worldHeight - element.height;
+            element.vy = 0;
+        }
+    }
+}
+
+function lifecycleSystem()
+{
+    for (let i = world.length - 1; i >= 0; i--)
+    {
+        let entity = world[i];
+
+        if (entity.isBullet)
+        {
+            entity.life--;
+
+            if (entity.life <= 0)
+            {
+                // Pure data removal - Layer 3 deletes the matching DOM node automatically
+                world.splice(i, 1);
+            }
+        }
+    }
+}
+
+//----//
+
+function stateMachineSystem()
+{
+    for (let i = 0; i < world.length; i++)
+    {
+        let entity = world[i];
+
+        if (entity.type !== 'entity' || entity.animMode !== 'stateMachine' || !entity.animSets)
+        {
+            continue;
+        }
+
+        // Update Facing Direction from Horizontal Velocity
+        if (entity.vx > 0.2)
+        {
+            entity.facing = 'right';
+        }
+        else if (entity.vx < -0.2)
+        {
+            entity.facing = 'left';
+        }
+
+        //----//
+
+        let speed = Math.hypot(entity.vx, entity.vy);
+
+        if (speed > 0.3)
+        {
+            entity.motionState = 'walk';
+        }
+        else
+        {
+            entity.motionState = 'idle';
+        }
+
+        //----//
+
+        // Optional Emotion Cooldown Timer
+        if (entity.emotionTimer > 0)
+        {
+            entity.emotionTimer -= 1;
+
+            if (entity.emotionTimer === 0)
+            {
+                entity.emotion = 'neutral';
+            }
+        }
+
+        // Pick Winning Animation Clip (Priority: Motion in Air/Walk -> Emotion at Idle -> Idle Fallback)
+        let desiredKey = entity.motionState;
+
+        if (entity.motionState === 'idle' && entity.emotion !== 'neutral')
+        {
+            if (entity.animSets[entity.emotion])
+            {
+                desiredKey = entity.emotion;
+            }
+        }
+
+        if (!entity.animSets[desiredKey])
+        {
+            desiredKey = 'idle';
+        }
+
+        // Swap Clip ONLY When the State Actually Changes
+        if (entity.activeAnimKey !== desiredKey && entity.animSets[desiredKey])
+        {
+            let clip = entity.animSets[desiredKey];
+
+            let shouldCycle = false;
+            if (clip.frames && clip.frames.length > 1)
+            {
+                shouldCycle = true;
+            }
+
+            entity.activeAnimKey = desiredKey;
+            entity.anim = {
+                frames: clip.frames,
+                frameIndex: 0,
+                tick: 0,
+                frameDelay: clip.frameDelay,
+                isPlaying: shouldCycle
+            };
+
+            if (clip.frames && clip.frames.length > 0)
+            {
+                entity.texture = clip.frames[0];
+            }
+        }
+    }
+}
+
+//----//
+
+function buildLevelExportObject(whichId, whichTitle)
+{
+    let exportedItems = [];
+
+    for (let i = 0; i < world.length; i++)
+    {
+        let entity = world[i];
+
+        if (entity.isBullet === true)
+        {
+            continue;
+        }
+
+        let item = {
+            type: entity.type || 'scenery',
+            name: entity.name,
+            x: Math.round(entity.x),
+            y: Math.round(entity.y),
+            width: entity.width
+        };
+
+        if (entity.height !== undefined)
+        {
+            item.height = entity.height;
+        }
+
+        if (entity.bgcolor !== undefined)
+        {
+            item.bgcolor = entity.bgcolor;
+        }
+
+        if (entity.zIndex !== undefined)
+        {
+            item.zIndex = entity.zIndex;
+        }
+
+        if (entity.videoSrc)
+        {
+            item.videoSrc = entity.videoSrc;
+        }
+        else if (entity.slideshowFrames && entity.slideshowFrames.length > 0)
+        {
+            item.frames = entity.slideshowFrames.slice();
+            item.frameDelay = 200;
+        }
+        else if (entity.anim && entity.anim.frames && entity.anim.frames.length > 0)
+        {
+            item.frames = entity.anim.frames.slice();
+            item.frameDelay = entity.anim.frameDelay;
+        }
+        else if (entity.texture !== undefined)
+        {
+            item.texture = entity.texture;
+        }
+
+        if (entity.animSets)
+        {
+            item.animSets = JSON.parse(JSON.stringify(entity.animSets));
+        }
+
+        if (entity.type === 'scenery')
+        {
+            if (entity.hasCollision === true)
+            {
+                item.hasCollision = true;
+            }
+            if (entity.ySort === true)
+            {
+                item.ySort = true;
+            }
+            if (entity.hitboxPadX)
+            {
+                item.hitboxPadX = entity.hitboxPadX;
+            }
+            if (entity.hitboxPadTop !== undefined)
+            {
+                item.hitboxPadTop = entity.hitboxPadTop;
+            }
+            if (entity.hitboxPadBottom !== undefined)
+            {
+                item.hitboxPadBottom = entity.hitboxPadBottom;
+            }
+        }
+
+        exportedItems.push(item);
+    }
+
+    let result = {
+        id: whichId || 'level_001',
+        name: whichTitle || 'Custom Level',
+        musicId: engineState.currentMusicId,
+        worldWidth: worldWidth,
+        worldHeight: worldHeight,
+        activePlayer: activePlayerName,
+        items: exportedItems
+    };
+
+    return result;
+}
+
+function setEntityEmotion(whichName, whichEmotion, durationTicks)
+{
+    let idx = fi(whichName);
+
+    if (idx === -1)
+    {
+        return;
+    }
+
+    world[idx].emotion = whichEmotion;
+
+    if (durationTicks !== undefined)
+    {
+        world[idx].emotionTimer = durationTicks;
+    }
+    else
+    {
+        world[idx].emotionTimer = 0; // 0 = stays in this emotion until changed
+    }
+}
+
+function toggleEntityAnimMode(whichName)
+{
+    let idx = fi(whichName);
+
+    if (idx === -1)
+    {
+        return;
+    }
+
+    let entity = world[idx];
+
+    if (entity.animMode === 'stateMachine')
+    {
+        entity.animMode = 'slideshow';
+
+        if (entity.slideshowFrames && entity.slideshowFrames.length > 0)
+        {
+            entity.anim = {
+                frames: entity.slideshowFrames,
+                frameIndex: 0,
+                tick: 0,
+                frameDelay: 90,
+                isPlaying: true
+            };
+            entity.texture = entity.slideshowFrames[0];
+        }
+    }
+    else
+    {
+        entity.animMode = 'stateMachine';
+        entity.activeAnimKey = '';
+
+        // If this character has no animSets yet (like Joan or Brie), stop on pose 0
+        if (!entity.animSets && entity.slideshowFrames && entity.slideshowFrames.length > 0)
+        {
+            entity.texture = entity.slideshowFrames[0];
+            if (entity.anim)
+            {
+                entity.anim.isPlaying = false;
+            }
+        }
+    }
+}
+
+//----//
+
+function animationSystem()
+{
+    for (let i = 0; i < world.length; i++)
+    {
+        let entity = world[i];
+
+        if (!entity.anim || entity.anim.isPlaying === false)
+        {
+            continue;
+        }
+
+        let frames = entity.anim.frames;
+
+        if (!frames || frames.length <= 1)
+        {
+            continue;
+        }
+
+        entity.anim.tick += 1;
+
+        if (entity.anim.tick >= entity.anim.frameDelay)
+        {
+            entity.anim.tick = 0;
+            entity.anim.frameIndex = (entity.anim.frameIndex + 1) % frames.length;
+
+            let currentFrame = frames[entity.anim.frameIndex];
+
+            if (typeof currentFrame === 'string')
+            {
+                entity.texture = currentFrame;
+            }
+            else if (typeof currentFrame === 'object')
+            {
+                entity.texture = currentFrame.texture;
+
+                if (currentFrame.width)
+                {
+                    entity.width = currentFrame.width;
+                }
+
+                if (currentFrame.height && currentFrame.height !== entity.height)
+                {
+                    entity.y += (entity.height - currentFrame.height);
+                    entity.height = currentFrame.height;
+                }
+            }
+        }
+    }
+}
+
+// Pure Camera Math (Reads Layer 1, Writes camera - Zero DOM)
+
+function computeCameraTargetForPlayer(whichPlayer, whichZoom)
+{
+    let centerX = whichPlayer.x + (whichPlayer.width / 2);
+    let centerY = whichPlayer.y + (whichPlayer.height / 2);
+
+    let targetX = (centerX * whichZoom) - (viewport.width / 2);
+    let targetY = (centerY * whichZoom) - (viewport.height / 2);
+
+    let maxCamX = (worldWidth * whichZoom) - viewport.width;
+    let maxCamY = (worldHeight * whichZoom) - viewport.height;
+
+    if (maxCamX < 0)
+    {
+        maxCamX = 0;
+    }
+    if (maxCamY < 0)
+    {
+        maxCamY = 0;
+    }
+
+    if (targetX < 0)
+    {
+        targetX = 0;
+    }
+    if (targetX > maxCamX)
+    {
+        targetX = maxCamX;
+    }
+
+    if (targetY < 0)
+    {
+        targetY = 0;
+    }
+    if (targetY > maxCamY)
+    {
+        targetY = maxCamY;
+    }
+
+    return { x: targetX, y: targetY };
+}
+
+function toggleCameraMode()
+{
+    if (camera.mode === 'follow')
+    {
+        camera.mode = 'stationary';
+
+        let player = getActivePlayer();
+
+        if (player)
+        {
+            let locked = computeCameraTargetForPlayer(player, camera.targetZoom);
+            camera.targetX = locked.x;
+            camera.targetY = locked.y;
+        }
+    }
+    else
+    {
+        camera.mode = 'follow';
+    }
+}
+
+function setCameraZoomIndex(whichIndex)
+{
+    if (whichIndex < 0)
+    {
+        whichIndex = 0;
+    }
+    if (whichIndex >= zoomPresets.length)
+    {
+        whichIndex = zoomPresets.length - 1;
+    }
+
+    camera.zoomIndex = whichIndex;
+
+    let preset = zoomPresets[camera.zoomIndex];
+    camera.targetZoom = preset.value;
+
+    if (camera.mode === 'stationary')
+    {
+        let player = getActivePlayer();
+
+        if (player)
+        {
+            let locked = computeCameraTargetForPlayer(player, camera.targetZoom);
+            camera.targetX = locked.x;
+            camera.targetY = locked.y;
+        }
+    }
+}
+
+function cycleCameraZoom()
+{
+    let nextIndex = (camera.zoomIndex + 1) % zoomPresets.length;
+    setCameraZoomIndex(nextIndex);
+}
+
+function zoomInCamera()
+{
+    setCameraZoomIndex(camera.zoomIndex - 1);
+}
+
+function zoomOutCamera()
+{
+    setCameraZoomIndex(camera.zoomIndex + 1);
+}
+
+/*
+function depthSortSystem()
+{
+    for (let i = 0; i < world.length; i++)
+    {
+        let entity = world[i];
+
+        if (entity.ySort === true && entity.height !== undefined)
+        {
+            entity.zIndex = Math.round(entity.y + entity.height);
+        }
+    }
+}
+*/
+function depthSortSystem()
+{
+    for (let i = 0; i < world.length; i++)
+    {
+        let entity = world[i];
+
+        if (entity.ySort === true && entity.height !== undefined)
+        {
+            let padBottom = entity.hitboxPadBottom || 0;
+            entity.zIndex = Math.round(entity.y + entity.height - padBottom);
+        }
+    }
+}
+
+function cameraMathSystem()
+{
+    if (camera.mode === 'follow' && engineState.isDragging === false)
+    {
+        let player = getActivePlayer();
+
+        if (player)
+        {
+            let desired = computeCameraTargetForPlayer(player, camera.targetZoom);
+            camera.targetX = desired.x;
+            camera.targetY = desired.y;
+        }
+    }
+
+    camera.x += (camera.targetX - camera.x) * 0.1;
+    camera.y += (camera.targetY - camera.y) * 0.1;
+    camera.zoom += (camera.targetZoom - camera.zoom) * 0.1;
+}
+
+// ===
+// LAYER 3: INTERFACE (DOM Renderer, Audio Output & Inputs - ZERO PHYSICS)
+// ===
+
+// Private DOM registry: maps entity.id -> { element, lastTexture, lastWidth, lastHeight }
+let visualRegistry = {};
+
+let hudCache = {
+    mode: '',
+    zoomIndex: -1,
+    x: '',
+    y: '',
+    motion: '',
+    emotion: '',
+    facing: '',
+    animMode: ''
+};
+
+// Audio Hardware & Playback
+
+const voice_001 = new Audio('src/voices/voice_001.mp3');
+const voice_002 = new Audio('src/voices/voice_002.mp3');
+
+let activeTrackIndex = -1;
+let musicStarted = false;
+let audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+let stepToggle = false;
+
+function initMusicSystem()
+{
+    for (let i = 0; i < musicTracks.length; i++)
+    {
+        let track = musicTracks[i];
+        track.audio = new Audio(encodeURI(track.src));
+        track.audio.loop = true;
+        track.audio.volume = track.volume;
+    }
+}
+
+function playMusicById(whichId)
+{
+    for (let i = 0; i < musicTracks.length; i++)
+    {
+        let track = musicTracks[i];
+
+        if (track.id === whichId)
+        {
+            if (activeTrackIndex === i) return;
+
+            if (activeTrackIndex !== -1)
+            {
+                musicTracks[activeTrackIndex].audio.pause();
+                musicTracks[activeTrackIndex].audio.currentTime = 0;
+            }
+
+            let playAttempt = track.audio.play();
+
+            if (playAttempt !== undefined)
+            {
+                playAttempt.catch(function(err)
+                {
+                    console.log('Audio blocked or missing:', track.src, err);
+                });
+            }
+
+            activeTrackIndex = i;
+            return;
+        }
+    }
+
+    console.log('No track found with id:', whichId);
+}
+
+function unlockAudioOnFirstInput()
+{
+    if (audioCtx.state === 'suspended')
+    {
+        audioCtx.resume();
+    }
+
+    if (musicStarted === false)
+    {
+        musicStarted = true;
+        playMusicById(engineState.currentMusicId);
+    }
+}
+
+function playSound(whichSound)
+{
+    whichSound.volume = 0.15;
+    whichSound.currentTime = 0;
+    whichSound.play();
+}
+
+function playTone(frequency, duration, waveType, volume, detune, attackTime, releaseTime, panValue)
+{
+    if (audioCtx.state === 'suspended')
+    {
+        audioCtx.resume();
+    }
+
+    let oscillator = audioCtx.createOscillator();
+    oscillator.type = waveType;
+    oscillator.frequency.setValueAtTime(frequency, audioCtx.currentTime);
+    oscillator.detune.setValueAtTime(detune, audioCtx.currentTime);
+
+    let gainNode = audioCtx.createGain();
+    let pannerNode = audioCtx.createStereoPanner();
+
+    oscillator.connect(gainNode);
+    gainNode.connect(pannerNode);
+    pannerNode.connect(audioCtx.destination);
+
+    let durationInSeconds = duration / 1000;
+
+    gainNode.gain.setValueAtTime(0, audioCtx.currentTime);
+    gainNode.gain.linearRampToValueAtTime(volume, audioCtx.currentTime + attackTime);
+    gainNode.gain.setValueAtTime(volume, audioCtx.currentTime + durationInSeconds - releaseTime);
+    gainNode.gain.linearRampToValueAtTime(0, audioCtx.currentTime + durationInSeconds);
+
+    pannerNode.pan.setValueAtTime(panValue, audioCtx.currentTime);
+
+    oscillator.start(audioCtx.currentTime);
+    oscillator.stop(audioCtx.currentTime + durationInSeconds);
+}
+
+function clickSound()
+{
+    playTone(500, 100, 'sine', 0.01, 0, 0.01, 0.1, 0.0);
+}
+
+function hoverSound()
+{
+    playTone(100, 100, 'sine', 0.02, 0, 0.01, 0.01, 0.0);
+}
+
+function stepSound()
+{
+    let pitch;
+    if (stepToggle)
+    {
+        pitch = 85;
+    }
+    else
+    {
+        pitch = 102;
+    }
+    stepToggle = !stepToggle;
+
+    playTone(pitch, 60, 'triangle', 0.03, 0, 0.005, 0.04, 0.0);
+}
+
+function audioOutputSystem()
+{
+    for (let i = 0; i < soundQueue.length; i++)
+    {
+        let cue = soundQueue[i];
+
+        if (cue === 'step')
+        {
+            stepSound();
+        }
+    }
+
+    soundQueue = [];
+}
+
+// Texture Preloading & Level Script Loader
+
+function preloadTextures(whichArray)
+{
+    for (let i = 0; i < whichArray.length; i++)
+    {
+        let img = new Image();
+        let item = whichArray[i];
+
+        if (typeof item === 'string')
+        {
+            img.src = item;
+        }
+        else if (typeof item === 'object' && item.texture)
+        {
+            img.src = item.texture;
+        }
+    }
+}
+
+function preloadLevelAssets(whichData)
+{
+    for (let i = 0; i < whichData.items.length; i++)
+    {
+        let item = whichData.items[i];
+
+        if (item.frames)
+        {
+            preloadTextures(item.frames);
+        }
+    }
+}
+
+function startLevel(whichData)
+{
+    buildLevelData(whichData);
+    preloadLevelAssets(whichData);
+
+    let board = ge('gameBoard');
+    if (board)
+    {
+        board.style.width = worldWidth + 'px';
+        board.style.height = worldHeight + 'px';
+    }
+
+    syncEntityVisuals();
+    renderCamera();
+    renderHud();
+
+    if (musicStarted === true && engineState.currentMusicId)
+    {
+        playMusicById(engineState.currentMusicId);
+    }
+
+    if (isGameLoopRunning === false)
+    {
+        isGameLoopRunning = true;
+        gameLoop();
+    }
+}
+
+function exportLevelFile()
+{
+    let levelId = 'level_001';
+    let levelName = 'Neighborhood Street';
+
+    if (levelData && levelData.id)
+    {
+        levelId = levelData.id;
+    }
+    if (levelData && levelData.name)
+    {
+        levelName = levelData.name;
+    }
+
+    let dataObj = buildLevelExportObject(levelId, levelName);
+    let fileText = '// Auto-exported from CATopalian JS DOD Quest World\n\n';
+    fileText += 'var levelData = ' + JSON.stringify(dataObj, null, 4) + ';\n';
+
+    let blob = new Blob([fileText], { type: 'text/javascript' });
+    let url = URL.createObjectURL(blob);
+
+    let link = ce('a');
+    link.href = url;
+    link.download = levelId + '.js';
+    ba(link);
+    link.click();
+    link.remove();
+
+    URL.revokeObjectURL(url);
+}
+
+function quickSaveLevel()
+{
+    let dataObj = buildLevelExportObject('quicksave', 'Quick Save');
+    localStorage.setItem('catopalian_dod_quest_quicksave', JSON.stringify(dataObj));
+    console.log('Quick Saved level with ' + dataObj.items.length + ' items.');
+}
+
+function quickLoadLevel()
+{
+    let savedText = localStorage.getItem('catopalian_dod_quest_quicksave');
+
+    if (!savedText)
+    {
+        console.log('No Quick Save found yet.');
+        return;
+    }
+
+    let parsed = JSON.parse(savedText);
+    startLevel(parsed);
+}
+
+function loadLevel(whichFilePath)
+{
+    if (ge('levelScript'))
+    {
+        ge('levelScript').remove();
+    }
+
+    let script = ce('script');
+    script.id = 'levelScript';
+    script.onload = function()
+    {
+        if (levelData)
+        {
+            startLevel(levelData);
+        }
+    };
+    script.onerror = function()
+    {
+        console.log('Failed to load level file:', whichFilePath);
+    };
+
+    script.src = whichFilePath;
+    document.getElementsByTagName('head')[0].append(script);
+}
+
+// Input Listeners (Only Write to Layer 1 Data)
+
+function bindKeyboardInputs()
+{
+    window.addEventListener('keydown', function(e)
+    {
+        if (e.key === 'w' || e.key === 'W')
+        {
+            keys.w = true;
+        }
+        if (e.key === 'a' || e.key === 'A')
+        {
+            keys.a = true;
+        }
+        if (e.key === 's' || e.key === 'S')
+        {
+            keys.s = true;
+        }
+        if (e.key === 'd' || e.key === 'D')
+        {
+            keys.d = true;
+        }
+        if (e.key === ' ')
+        {
+            keys.space = true;
+        }
+
+        if (e.key === '=' || e.key === '+')
+        {
+            zoomInCamera();
+        }
+        if (e.key === '-' || e.key === '_')
+        {
+            zoomOutCamera();
+        }
+        if (e.key === 'c' || e.key === 'C')
+        {
+            toggleCameraMode();
+        }
+        if (e.key === 'z' || e.key === 'Z')
+        {
+            cycleCameraZoom();
+        }
+    });
+
+    window.addEventListener('keyup', function(e)
+    {
+        if (e.key === 'w' || e.key === 'W')
+        {
+            keys.w = false;
+        }
+        if (e.key === 'a' || e.key === 'A')
+        {
+            keys.a = false;
+        }
+        if (e.key === 's' || e.key === 'S')
+        {
+            keys.s = false;
+        }
+        if (e.key === 'd' || e.key === 'D')
+        {
+            keys.d = false;
+        }
+        if (e.key === ' ')
+        {
+            keys.space = false;
+        }
+    });
+}
+
+function makeElementDraggable(element, entityId)
+{
+    let dragState = {
+        lastMouseX: 0,
+        lastMouseY: 0
+    };
+
+    element.style.cursor = 'grab';
+
+    element.addEventListener('mousedown', function(e)
+    {
+        if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT')
+        {
+            return;
+        }
+
+        let idx = findIndexById(world, entityId);
+        if (idx === -1)
+        {
+            return;
+        }
+
+        let worldEntry = world[idx];
+
+        engineState.isDragging = true;
+        worldEntry.isBeingDragged = true;
+        worldEntry.vx = 0;
+        worldEntry.vy = 0;
+
+        element.style.cursor = 'grabbing';
+        e.preventDefault();
+
+        dragState.lastMouseX = e.clientX;
+        dragState.lastMouseY = e.clientY;
+
+        function mouseMoveHandler(moveEvent)
+        {
+            if (moveEvent.target.tagName === 'TEXTAREA' || moveEvent.target.tagName === 'INPUT')
+            {
+                return;
+            }
+
+            moveEvent.preventDefault();
+
+            let deltaX = (moveEvent.clientX - dragState.lastMouseX) / camera.zoom;
+            let deltaY = (moveEvent.clientY - dragState.lastMouseY) / camera.zoom;
+
+            dragState.lastMouseX = moveEvent.clientX;
+            dragState.lastMouseY = moveEvent.clientY;
+
+            // Only mutate Layer 1 data - syncEntityVisuals() paints the DOM automatically
+            worldEntry.x += deltaX;
+            worldEntry.y += deltaY;
+        }
+
+        function mouseUpHandler()
+        {
+            document.removeEventListener('mousemove', mouseMoveHandler);
+            document.removeEventListener('mouseup', mouseUpHandler);
+
+            engineState.isDragging = false;
+            worldEntry.isBeingDragged = false;
+            element.style.cursor = 'grab';
+        }
+
+        document.addEventListener('mousemove', mouseMoveHandler);
+        document.addEventListener('mouseup', mouseUpHandler);
+    });
+}
+
+// DOM Creation & Automatic World-to-DOM Synchronization
+
+function createEntityDom(data)
+{
+    let visual;
+
+    if (data.videoSrc)
+    {
+        visual = ce('video');
+        visual.src = data.videoSrc;
+        visual.autoplay = true;
+        visual.loop = true;
+        visual.muted = true;
+        visual.playsInline = true;
+        visual.volume = 0.03;
+        visual.style.objectFit = 'cover';
+    }
+    else
+    {
+        visual = ce('div');
+    }
+
+    visual.id = data.id;
+    visual.draggable = false;
+    visual.style.userSelect = 'none';
+    visual.style.position = 'absolute';
+    visual.style.width = data.width + 'px';
+
+    if (data.height !== undefined)
+    {
+        visual.style.height = data.height + 'px';
+        visual.style.lineHeight = data.height + 'px';
+    }
+    else
+    {
+        visual.style.height = 'auto';
+    }
+
+    visual.style.zIndex = data.zIndex || 4;
+    visual.title = data.name;
+
+    if (!data.videoSrc)
+    {
+        if (data.texture)
+        {
+            visual.style.backgroundImage = "url('" + data.texture + "')";
+            visual.style.backgroundSize = 'contain';
+            visual.style.backgroundRepeat = 'no-repeat';
+            visual.style.backgroundPosition = 'center bottom';
+        }
+        else
+        {
+            visual.style.backgroundColor = data.bgcolor;
+        }
+    }
+    else if (data.bgcolor)
+    {
+        visual.style.backgroundColor = data.bgcolor;
+    }
+
+    visual.style.padding = '0px';
+    visual.style.margin = '0px';
+    visual.style.color = 'black';
+    visual.style.textAlign = 'center';
+    visual.style.left = '0px';
+    visual.style.top = '0px';
+    visual.style.willChange = 'transform';
+
+    ge('gameBoard').append(visual);
+
+    if (!data.isBullet)
+    {
+        makeElementDraggable(visual, data.id);
+    }
+
+    return visual;
+}
+
+function syncEntityVisuals()
+{
+    let activeIds = {};
+
+    // Create missing DOM nodes and update existing ones from pure Layer 1 data
+    for (let i = 0; i < world.length; i++)
+    {
+        let data = world[i];
+        activeIds[data.id] = true;
+
+        let reg = visualRegistry[data.id];
+
+        if (!reg)
+        {
+            let el = createEntityDom(data);
+            reg = {
+                element: el,
+                lastZIndex: data.zIndex,
+                lastTexture: data.texture,
+                lastWidth: data.width,
+                lastHeight: data.height
+            };
+            visualRegistry[data.id] = reg;
+        }
+
+        if (data.facing === 'right')
+        {
+            reg.element.style.transform = 'translate3d(' + data.x + 'px, ' + data.y + 'px, 0) scaleX(-1)';
+        }
+        else
+        {
+            reg.element.style.transform = 'translate3d(' + data.x + 'px, ' + data.y + 'px, 0)';
+        }
+
+        if (data.texture && data.texture !== reg.lastTexture)
+        {
+            reg.element.style.backgroundImage = "url('" + data.texture + "')";
+            reg.lastTexture = data.texture;
+        }
+
+        if (data.width !== reg.lastWidth)
+        {
+            reg.element.style.width = data.width + 'px';
+            reg.lastWidth = data.width;
+        }
+
+        if (data.height !== undefined && data.height !== reg.lastHeight)
+        {
+            reg.element.style.height = data.height + 'px';
+            reg.lastHeight = data.height;
+        }
+
+        if (data.zIndex !== reg.lastZIndex)
+        {
+            reg.element.style.zIndex = data.zIndex;
+            reg.lastZIndex = data.zIndex;
+        }
+    }
+
+    // Automatically clean up DOM nodes for any entity removed from world[]
+    let existingIds = Object.keys(visualRegistry);
+
+    for (let i = 0; i < existingIds.length; i++)
+    {
+        let id = existingIds[i];
+
+        if (!activeIds[id])
+        {
+            visualRegistry[id].element.remove();
+            delete visualRegistry[id];
+        }
+    }
+}
+
+function renderCamera()
+{
+    let renderCamX = Math.round(camera.x);
+    let renderCamY = Math.round(camera.y);
+
+    let board = ge('gameBoard');
+
+    if (board)
+    {
+        board.style.transform =
+            'translate3d(' + (-renderCamX) + 'px, ' + (-renderCamY) + 'px, 0px) ' +
+            'scale(' + camera.zoom.toFixed(4) + ')';
+    }
+}
+
+function renderHud()
+{
+    // Sync Camera Mode Button
+    if (hudCache.mode !== camera.mode)
+    {
+        hudCache.mode = camera.mode;
+        let modeBtn = ge('cameraToggleBtn');
+
+        if (modeBtn)
+        {
+            if (camera.mode === 'stationary')
+            {
+                modeBtn.textContent = 'Camera: Stationary [C]';
+            }
+            else
+            {
+                modeBtn.textContent = 'Camera: Follow [C]';
+            }
+        }
+    }
+
+    // Sync Zoom Preset Button
+    if (hudCache.zoomIndex !== camera.zoomIndex)
+    {
+        hudCache.zoomIndex = camera.zoomIndex;
+        let zoomBtn = ge('cameraZoomBtn');
+
+        if (zoomBtn)
+        {
+            zoomBtn.textContent = 'Zoom: ' + zoomPresets[camera.zoomIndex].label;
+        }
+    }
+
+    // Sync Active Player Readouts
+    let player = getActivePlayer();
+
+    if (player)
+    {
+        if (hudCache.animMode !== player.animMode)
+        {
+            hudCache.animMode = player.animMode;
+            let modeBtn = ge('slideshowToggleBtn');
+
+            if (modeBtn)
+            {
+                if (player.animMode === 'slideshow')
+                {
+                    modeBtn.textContent = 'Mode: Slideshow';
+                }
+                else
+                {
+                    modeBtn.textContent = 'Mode: State Machine';
+                }
+            }
+        }
+
+        let xText = 'X: ' + player.x.toFixed(1);
+        if (hudCache.x !== xText)
+        {
+            hudCache.x = xText;
+            ge('activePlayerPosX').textContent = xText;
+        }
+
+        let yText = 'Y: ' + player.y.toFixed(1);
+        if (hudCache.y !== yText)
+        {
+            hudCache.y = yText;
+            ge('activePlayerPosY').textContent = yText;
+        }
+
+        let motionText = 'Motion: ' + player.motionState;
+        if (hudCache.motion !== motionText)
+        {
+            hudCache.motion = motionText;
+            ge('activePlayerMotion').textContent = motionText;
+        }
+
+        let emotionText = 'Emotion: ' + player.emotion;
+        if (hudCache.emotion !== emotionText)
+        {
+            hudCache.emotion = emotionText;
+            ge('activePlayerEmotion').textContent = emotionText;
+        }
+
+        let facingText = 'Facing: ' + player.facing;
+        if (hudCache.facing !== facingText)
+        {
+            hudCache.facing = facingText;
+            ge('activePlayerFacing').textContent = facingText;
+        }
+    }
+}
+
+// Static Interface Builders
+
+function createGameBoard()
+{
+    let gameBoard = ce('div');
+    gameBoard.id = 'gameBoard';
+    gameBoard.style.position = 'absolute';
+    gameBoard.style.top = '0px';
+    gameBoard.style.left = '0px';
+    gameBoard.style.width = worldWidth + 'px';
+    gameBoard.style.height = worldHeight + 'px';
+    gameBoard.style.backgroundColor = 'rgb(28, 46, 22)';
+    gameBoard.style.backgroundImage = "url('src/textures/ground/grass.webp')";
+    gameBoard.style.backgroundRepeat = 'repeat';
+    gameBoard.style.backgroundSize = '64px 64px';
+    gameBoard.style.transformOrigin = '0px 0px';
+    gameBoard.style.willChange = 'transform';
+    gameBoard.style.zIndex = 5;
+    ba(gameBoard);
+}
+
+function makeSfxMenu()
+{
+    let container = ce('div');
+    container.style.display = 'flex';
+    container.style.flexDirection = 'column';
+    container.style.overflow = 'scroll';
+    container.style.height = '100px';
+    container.style.position = 'fixed';
+    container.style.left = '0px';
+    container.style.bottom = '0px';
+    container.style.zIndex = 100;
+    ba(container);
+
+    let voice001Btn = ce('button');
+    voice001Btn.textContent = 'Voice 001';
+    voice001Btn.onclick = function()
+    {
+        playSound(voice_001);
+    };
+    container.append(voice001Btn);
+
+    let voice002Btn = ce('button');
+    voice002Btn.textContent = 'Voice 002';
+    voice002Btn.onclick = function()
+    {
+        playSound(voice_002);
+    };
+    container.append(voice002Btn);
+}
+
+function createCameraControls()
+{
+    let cameraContainer = ce('div');
+    cameraContainer.style.display = 'flex';
+    cameraContainer.style.flexDirection = 'row';
+    cameraContainer.style.alignItems = 'center';
+    cameraContainer.style.position = 'fixed';
+    cameraContainer.style.right = '0px';
+    cameraContainer.style.bottom = '0px';
+    cameraContainer.style.zIndex = 100;
+    ba(cameraContainer);
+
+    let modeBtn = ce('button');
+    modeBtn.id = 'cameraToggleBtn';
+    modeBtn.textContent = 'Camera: Follow [C]';
+    modeBtn.onmouseover = function()
+    {
+        hoverSound();
+    };
+    modeBtn.onclick = function()
+    {
+        clickSound();
+        toggleCameraMode();
+        modeBtn.blur();
+    };
+    cameraContainer.append(modeBtn);
+
+    let zoomOutBtn = ce('button');
+    zoomOutBtn.id = 'zoomOutBtn';
+    zoomOutBtn.textContent = ' - ';
+    zoomOutBtn.title = 'Zoom Out [-]';
+    zoomOutBtn.onmouseover = function()
+    {
+        hoverSound();
+    };
+    zoomOutBtn.onclick = function()
+    {
+        clickSound();
+        zoomOutCamera();
+        zoomOutBtn.blur();
+    };
+    cameraContainer.append(zoomOutBtn);
+
+    let zoomCycleBtn = ce('button');
+    zoomCycleBtn.id = 'cameraZoomBtn';
+    zoomCycleBtn.textContent = 'Zoom: 2.50x';
+    zoomCycleBtn.title = 'Click to Cycle Zoom [Z]';
+    zoomCycleBtn.onmouseover = function()
+    {
+        hoverSound();
+    };
+    zoomCycleBtn.onclick = function()
+    {
+        clickSound();
+        cycleCameraZoom();
+        zoomCycleBtn.blur();
+    };
+    cameraContainer.append(zoomCycleBtn);
+
+    let zoomInBtn = ce('button');
+    zoomInBtn.id = 'zoomInBtn';
+    zoomInBtn.textContent = ' + ';
+    zoomInBtn.title = 'Zoom In [+]';
+    zoomInBtn.onmouseover = function()
+    {
+        hoverSound();
+    };
+    zoomInBtn.onclick = function()
+    {
+        clickSound();
+        zoomInCamera();
+        zoomInBtn.blur();
+    };
+    cameraContainer.append(zoomInBtn);
+}
+
+function makeActivePlayerHud()
+{
+    let wrapper = ce('div');
+    wrapper.id = 'activePlayerHudWrapper';
+    wrapper.style.position = 'fixed';
+    wrapper.style.left = '6px';
+    wrapper.style.top = '38px';
+    wrapper.style.zIndex = 100;
+    ba(wrapper);
+
+    let toggleBtn = ce('button');
+    toggleBtn.id = 'hudToggleBtn';
+    toggleBtn.textContent = 'HUD: On';
+    toggleBtn.onclick = function()
+    {
+        clickSound();
+        let panel = ge('activePlayerHudPanel');
+
+        if (panel.style.display === 'none')
+        {
+            panel.style.display = 'flex';
+            toggleBtn.textContent = 'HUD: On';
+        }
+        else
+        {
+            panel.style.display = 'none';
+            toggleBtn.textContent = 'HUD: Off';
+        }
+
+        toggleBtn.blur();
+    };
+    wrapper.append(toggleBtn);
+
+    let panel = ce('div');
+    panel.id = 'activePlayerHudPanel';
+    panel.style.display = 'flex';
+    panel.style.flexDirection = 'column';
+    panel.style.gap = '2px';
+    panel.style.marginTop = '4px';
+    panel.style.padding = '6px 8px';
+    panel.style.backgroundColor = 'rgba(0, 0, 0, 0.65)';
+    panel.style.border = '1px solid rgb(90, 90, 90)';
+    panel.style.borderRadius = '6px';
+    panel.style.fontFamily = 'monospace';
+    panel.style.fontSize = '12px';
+    wrapper.append(panel);
+
+    let posXDiv = ce('div');
+    posXDiv.id = 'activePlayerPosX';
+    panel.append(posXDiv);
+
+    let posYDiv = ce('div');
+    posYDiv.id = 'activePlayerPosY';
+    panel.append(posYDiv);
+
+    let motionDiv = ce('div');
+    motionDiv.id = 'activePlayerMotion';
+    panel.append(motionDiv);
+
+    let emotionDiv = ce('div');
+    emotionDiv.id = 'activePlayerEmotion';
+    panel.append(emotionDiv);
+
+    let facingDiv = ce('div');
+    facingDiv.id = 'activePlayerFacing';
+    panel.append(facingDiv);
+}
+
+//----//
+
+function makeEditorMenu()
+{
+    let bar = ce('div');
+    bar.style.display = 'flex';
+    bar.style.flexDirection = 'row';
+    bar.style.flexWrap = 'wrap';
+    bar.style.position = 'fixed';
+    bar.style.left = '0px';
+    bar.style.top = '0px';
+    bar.style.zIndex = 100;
+    ba(bar);
+
+    let saveBtn = ce('button');
+    saveBtn.textContent = 'Quick Save';
+    saveBtn.onclick = function()
+    {
+        clickSound();
+        quickSaveLevel();
+        saveBtn.blur();
+    };
+    bar.append(saveBtn);
+
+    let loadBtn = ce('button');
+    loadBtn.textContent = 'Quick Load';
+    loadBtn.onclick = function()
+    {
+        clickSound();
+        quickLoadLevel();
+        loadBtn.blur();
+    };
+    bar.append(loadBtn);
+
+    let exportBtn = ce('button');
+    exportBtn.textContent = 'Export .js';
+    exportBtn.onclick = function()
+    {
+        clickSound();
+        exportLevelFile();
+        exportBtn.blur();
+    };
+    bar.append(exportBtn);
+
+    let emotions = ['neutral', 'happy', 'sad', 'angry', 'excited'];
+
+    for (let i = 0; i < emotions.length; i++)
+    {
+        let emoName = emotions[i];
+        let btn = ce('button');
+        btn.textContent = emoName;
+        btn.onclick = (function(whichEmo)
+        {
+            return function()
+            {
+                clickSound();
+                setEntityEmotion(activePlayerName, whichEmo, 0);
+                btn.blur();
+            };
+        })(emoName);
+        bar.append(btn);
+    }
+
+    let slideshowBtn = ce('button');
+    slideshowBtn.id = 'slideshowToggleBtn';
+    slideshowBtn.textContent = 'Mode: State Machine';
+    slideshowBtn.onclick = function()
+    {
+        clickSound();
+        toggleEntityAnimMode(activePlayerName);
+        slideshowBtn.blur();
+    };
+    bar.append(slideshowBtn);
+}
+
+//----//
+
+// ===
+// MAIN ONE-WAY GAME LOOP (Layer 2 Simulation -> Layer 3 Interface)
+// ===
+
+function gameLoop()
+{
+    // LAYER 2: Pure Simulation
+    playerInputSystem();
+    footstepLogicSystem();
+    droneFlightPatternSystem();
+    frictionSystem();
+    movementSystem();
+    collisionSystem();
+    boundarySystem();
+    depthSortSystem();
+    lifecycleSystem();
+    stateMachineSystem();
+    animationSystem();
+    cameraMathSystem();
+
+    // LAYER 3: Pure Output
+    syncEntityVisuals();
+    renderCamera();
+    renderHud();
+    audioOutputSystem();
+
+    requestAnimationFrame(gameLoop);
+}
+
+function updateViewportSize()
+{
+    viewport.width = window.innerWidth;
+    viewport.height = window.innerHeight;
+}
+
+function whenLoaded()
+{
+    updateViewportSize();
+    //groundY = viewport.height - 35;
+
+    initMusicSystem();
+    bindKeyboardInputs();
+
+    createGameBoard();
+    //createGround();
+
+    createCameraControls();
+    makeSfxMenu();
+    makeActivePlayerHud();
+    makeEditorMenu();
+
+    window.addEventListener('resize', updateViewportSize);
+    window.addEventListener('click', unlockAudioOnFirstInput);
+    window.addEventListener('keydown', unlockAudioOnFirstInput);
+
+    // Loads external level file and starts gameLoop() the instant it finishes
+    loadLevel('levels/level_001.js');
+}
+
+</script>
+</head>
+
+<body onload="whenLoaded();">
+
+</body>
+
+</html>
+
