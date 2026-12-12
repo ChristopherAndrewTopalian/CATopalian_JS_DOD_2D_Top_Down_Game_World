@@ -1,5 +1,5 @@
 # CATopalian JS DOD 2D Top Down Game World v0.1.0
-A very easy JavaScript Game Engine that is based entirely on Data Oriented Design for excellent efficiency and ease of use.
+A zero-dependency 3/4 top-down 2D game world engine built with pure JavaScript and a 3-layer Data-Oriented Design (DOD) architecture. Features 4-way movement, Y-depth sorting, foot-based collisions, state-machine animations, smooth camera zoom, and a live drag-and-drop level editor with Quick Save and JS export.
 
 ---
 
