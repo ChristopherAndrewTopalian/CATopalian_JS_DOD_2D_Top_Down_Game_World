@@ -7,6 +7,8 @@ A zero-dependency 3/4 top-down 2D game world engine built with pure JavaScript a
 
 ![002](src/textures/screenshots/002.webp)
 
+Video: https://www.youtube.com/watch?v=QY3ksHhOytM
+
 ---
 
 ### How to Download this App
